@@ -1,0 +1,49 @@
+name: readme-doctor run
+
+# Runs the agent on the fixture repository and uploads the JSON summary.
+# Needs two repository secrets:
+#   GEMINI_API_KEY  a Google AI Studio key (free tier is enough)
+#   SENTRY_DSN      the DSN of a Sentry project
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Agent version to run"
+        required: true
+        default: v2
+        type: choice
+        options: [v1, v2]
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run the tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run the agent
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          SENTRY_ENVIRONMENT: github-actions
+        run: |
+          python agent.py --version "${{ inputs.version }}" \
+            --repo fixtures/sample-repo \
+            --out "runs/${{ inputs.version }}-${{ github.run_id }}.json"
+
+      - name: Show the summary
+        run: cat runs/*.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run-summary
+          path: runs/
